@@ -1,0 +1,28 @@
+# Bí mật và cấu hình riêng của máy
+.env
+*.env.local
+secrets.json
+
+# .NET
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.userprefs
+*.log
+TestResults/
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+npm-debug.log*
+
+# Tệp tải lên khi chạy cục bộ
+**/uploads/
+
+# Hệ điều hành và công cụ
+.DS_Store
+Thumbs.db
+.idea/

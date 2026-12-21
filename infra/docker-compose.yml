@@ -1,0 +1,26 @@
+# PostgreSQL cho moi truong phat trien cua WorkSpace.
+# Chay o thu muc goc repo:  docker compose -f infra\docker-compose.yml up -d
+# Mat khau doc tu infra/.env (KHONG commit). Mau: infra/.env.example
+name: workspace
+
+services:
+  db:
+    image: postgres:16
+    container_name: workspace-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-workspace}
+      POSTGRES_USER: ${POSTGRES_USER:-workspace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Hay tao infra/.env tu infra/.env.example va dat POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - workspace-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  workspace-db-data:

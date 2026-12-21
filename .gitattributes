@@ -1,0 +1,6 @@
+# Chuẩn hóa kết thúc dòng để file patch áp dụng được trên Windows lẫn Linux
+* text=auto
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.docx binary
