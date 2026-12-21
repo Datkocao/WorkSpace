@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi.Models;
 
 namespace WorkSpace
 {
@@ -9,13 +12,36 @@ namespace WorkSpace
 
             // Add services to the container.
 
-            builder.Services.AddControllers();
+            builder.Services.AddControllers()
+                .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+            // Lỗi dữ liệu đầu vào cũng trả dạng { "message": "..." }
+            builder.Services.Configure<ApiBehaviorOptions>(options =>
+                options.InvalidModelStateResponseFactory = _ =>
+                    new BadRequestObjectResult(new { message = "Dữ liệu gửi lên không hợp lệ." }));
             // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
             builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
+            builder.Services.AddSwaggerGen(options =>
+            {
+                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                });
+                options.AddSecurityRequirement(new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecurityScheme
+                    {
+                        Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" },
+                    }] = Array.Empty<string>(),
+                });
+            });
 
             // Cơ sở dữ liệu PostgreSQL (EF Core + Npgsql), tên bảng và cột snake_case
             builder.Services.AddWorkSpaceDatabase(builder.Configuration);
+
+            // Xác thực JWT và dịch vụ tài khoản
+            builder.Services.AddWorkSpaceAuth(builder.Configuration);
 
             var app = builder.Build();
 
@@ -28,8 +54,8 @@ namespace WorkSpace
 
             app.UseHttpsRedirection();
 
+            app.UseAuthentication();
             app.UseAuthorization();
-
 
             app.MapControllers();
 
