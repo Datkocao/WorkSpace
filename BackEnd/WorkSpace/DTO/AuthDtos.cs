@@ -14,3 +14,7 @@ public record AuthResponse(
     string RefreshToken,
     DateTime RefreshTokenExpiresAt,
     UserResponse User);
+
+public record ForgotPasswordRequest(string Email);
+
+public record ResetPasswordRequest(string Email, string Otp, string NewPassword);

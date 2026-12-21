@@ -7,7 +7,7 @@ using WorkSpace.Services;
 namespace WorkSpace.Controllers;
 
 [Route("api/v1/auth")]
-public class AuthController(AuthService auth) : ApiControllerBase
+public class AuthController(AuthService auth, PasswordResetService passwordReset) : ApiControllerBase
 {
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct) =>
@@ -26,6 +26,20 @@ public class AuthController(AuthService auth) : ApiControllerBase
     {
         await auth.LogoutAsync(request, ct);
         return NoContent();
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, CancellationToken ct)
+    {
+        await passwordReset.RequestAsync(request, ct);
+        return Ok(new { message = "Nếu email đã đăng ký, mã OTP sẽ được gửi đến hộp thư." });
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken ct)
+    {
+        var result = await passwordReset.ResetAsync(request, ct);
+        return result.Error is null ? NoContent() : ToActionResult(result);
     }
 
     [Authorize]

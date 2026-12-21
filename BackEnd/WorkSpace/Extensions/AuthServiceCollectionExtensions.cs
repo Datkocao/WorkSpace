@@ -42,6 +42,13 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<TokenService>();
         services.AddScoped<AuthService>();
 
+        // Email và quên mật khẩu
+        services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<EmailQueue>();
+        services.AddHostedService<EmailWorker>();
+        services.AddScoped<PasswordResetService>();
+
         return services;
     }
 }
