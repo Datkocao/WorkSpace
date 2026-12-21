@@ -28,6 +28,28 @@ public class OrganizationsController(OrganizationService organizations) : ApiCon
             await organizations.InviteAsync(User.GetUserId(), organizationId, request, ct),
             StatusCodes.Status201Created);
 
+    [HttpPut("{organizationId:guid}/members/{memberUserId:guid}/role")]
+    public async Task<IActionResult> ChangeRole(
+        Guid organizationId, Guid memberUserId, ChangeRoleRequest request, CancellationToken ct) =>
+        NoContentOrError(
+            await organizations.ChangeRoleAsync(User.GetUserId(), organizationId, memberUserId, request, ct));
+
+    [HttpDelete("{organizationId:guid}/members/{memberUserId:guid}")]
+    public async Task<IActionResult> RemoveMember(Guid organizationId, Guid memberUserId, CancellationToken ct) =>
+        NoContentOrError(await organizations.RemoveMemberAsync(User.GetUserId(), organizationId, memberUserId, ct));
+
+    [HttpGet("{organizationId:guid}/invitations")]
+    public async Task<IActionResult> ListInvitations(Guid organizationId, CancellationToken ct) =>
+        ToActionResult(await organizations.ListInvitationsAsync(User.GetUserId(), organizationId, ct));
+
+    [HttpDelete("{organizationId:guid}/invitations/{invitationId:guid}")]
+    public async Task<IActionResult> RevokeInvitation(Guid organizationId, Guid invitationId, CancellationToken ct) =>
+        NoContentOrError(
+            await organizations.RevokeInvitationAsync(User.GetUserId(), organizationId, invitationId, ct));
+
+    private IActionResult NoContentOrError(ServiceResult<bool> result) =>
+        result.Error is null ? NoContent() : ToActionResult(result);
+
     [HttpPost("/api/v1/invitations/accept")]
     public async Task<IActionResult> Accept(AcceptInvitationRequest request, CancellationToken ct) =>
         ToActionResult(await organizations.AcceptAsync(User.GetUserId(), request, ct));

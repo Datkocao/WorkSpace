@@ -19,6 +19,10 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
 
     private const string BadInvitation = "Lời mời không hợp lệ hoặc đã hết hạn.";
 
+    private const string MemberNotFound = "Không tìm thấy thành viên.";
+
+    private const string LastOwner = "Tổ chức phải còn ít nhất một Owner.";
+
     public async Task<ServiceResult<OrganizationResponse>> CreateAsync(
         Guid userId, CreateOrganizationRequest request, CancellationToken ct)
     {
@@ -223,6 +227,161 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
         return ServiceResult<OrganizationResponse>.Ok(
             new OrganizationResponse(organization.Id, organization.Name, organization.Slug, invitation.Role));
     }
+
+    public async Task<ServiceResult<bool>> ChangeRoleAsync(
+        Guid userId, Guid organizationId, Guid targetUserId, ChangeRoleRequest request, CancellationToken ct)
+    {
+        if (request.Role is not { } role || !Enum.IsDefined(role))
+        {
+            return Fail<bool>(ServiceError.Validation, "Vai trò phải là Owner, Admin hoặc Member.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockOrganizationAsync(organizationId, ct);
+
+        var myRole = await GetMyRoleAsync(userId, organizationId, ct);
+        if (myRole is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, OrganizationNotFound);
+        }
+
+        if (myRole != OrganizationRole.Owner)
+        {
+            return Fail<bool>(ServiceError.Forbidden, "Chỉ Owner được đổi vai trò.");
+        }
+
+        var target = await db.OrganizationMembers
+            .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.UserId == targetUserId, ct);
+        if (target is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, MemberNotFound);
+        }
+
+        if (target.Role == OrganizationRole.Owner && role != OrganizationRole.Owner
+            && await CountOwnersAsync(organizationId, ct) <= 1)
+        {
+            return Fail<bool>(ServiceError.Conflict, LastOwner);
+        }
+
+        target.Role = role;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return ServiceResult<bool>.Ok(true);
+    }
+
+    /// <summary>Xóa thành viên; nếu targetUserId là chính mình thì là rời tổ chức.</summary>
+    public async Task<ServiceResult<bool>> RemoveMemberAsync(
+        Guid userId, Guid organizationId, Guid targetUserId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockOrganizationAsync(organizationId, ct);
+
+        var myRole = await GetMyRoleAsync(userId, organizationId, ct);
+        if (myRole is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, OrganizationNotFound);
+        }
+
+        var target = await db.OrganizationMembers
+            .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.UserId == targetUserId, ct);
+        if (target is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, MemberNotFound);
+        }
+
+        var allowed = targetUserId == userId
+            || myRole == OrganizationRole.Owner
+            || (myRole == OrganizationRole.Admin && target.Role == OrganizationRole.Member);
+        if (!allowed)
+        {
+            return Fail<bool>(ServiceError.Forbidden, "Bạn không có quyền xóa thành viên này.");
+        }
+
+        if (target.Role == OrganizationRole.Owner && await CountOwnersAsync(organizationId, ct) <= 1)
+        {
+            return Fail<bool>(ServiceError.Conflict, LastOwner);
+        }
+
+        db.OrganizationMembers.Remove(target);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return ServiceResult<bool>.Ok(true);
+    }
+
+    /// <summary>Các lời mời còn hiệu lực.</summary>
+    public async Task<ServiceResult<List<InvitationResponse>>> ListInvitationsAsync(
+        Guid userId, Guid organizationId, CancellationToken ct)
+    {
+        var myRole = await GetMyRoleAsync(userId, organizationId, ct);
+        if (myRole is null)
+        {
+            return Fail<List<InvitationResponse>>(ServiceError.NotFound, OrganizationNotFound);
+        }
+
+        if (myRole == OrganizationRole.Member)
+        {
+            return Fail<List<InvitationResponse>>(ServiceError.Forbidden, "Chỉ Owner hoặc Admin được xem lời mời.");
+        }
+
+        var now = DateTime.UtcNow;
+        var invitations = await db.OrganizationInvitations.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId
+                && x.AcceptedAt == null && x.RevokedAt == null && x.ExpiresAt > now)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new InvitationResponse(x.Id, x.Email, x.Role, x.ExpiresAt))
+            .ToListAsync(ct);
+
+        return ServiceResult<List<InvitationResponse>>.Ok(invitations);
+    }
+
+    public async Task<ServiceResult<bool>> RevokeInvitationAsync(
+        Guid userId, Guid organizationId, Guid invitationId, CancellationToken ct)
+    {
+        var myRole = await GetMyRoleAsync(userId, organizationId, ct);
+        if (myRole is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, OrganizationNotFound);
+        }
+
+        if (myRole == OrganizationRole.Member)
+        {
+            return Fail<bool>(ServiceError.Forbidden, "Chỉ Owner hoặc Admin được thu hồi lời mời.");
+        }
+
+        var now = DateTime.UtcNow;
+        var pending = db.OrganizationInvitations.Where(x => x.Id == invitationId
+            && x.OrganizationId == organizationId && x.AcceptedAt == null && x.RevokedAt == null);
+
+        // Admin không được thu hồi lời mời vai trò Admin (chỉ Owner mời được Admin).
+        if (myRole == OrganizationRole.Admin)
+        {
+            pending = pending.Where(x => x.Role == OrganizationRole.Member);
+        }
+
+        var revoked = await pending.ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.UpdatedAt, now), ct);
+
+        return revoked == 0
+            ? Fail<bool>(ServiceError.NotFound, "Không tìm thấy lời mời.")
+            : ServiceResult<bool>.Ok(true);
+    }
+
+    // Khóa dòng tổ chức để các thao tác về thành viên chạy lần lượt (giữ luôn còn ít nhất một Owner).
+    private Task<int> LockOrganizationAsync(Guid organizationId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return db.Organizations
+            .Where(x => x.Id == organizationId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, now), ct);
+    }
+
+    private Task<int> CountOwnersAsync(Guid organizationId, CancellationToken ct) =>
+        db.OrganizationMembers.CountAsync(
+            x => x.OrganizationId == organizationId && x.Role == OrganizationRole.Owner
+                && x.Status == MemberStatus.Active,
+            ct);
 
     /// <summary>Vai trò của người dùng trong tổ chức; null nếu không phải thành viên đang hoạt động.</summary>
     private async Task<OrganizationRole?> GetMyRoleAsync(Guid userId, Guid organizationId, CancellationToken ct) =>

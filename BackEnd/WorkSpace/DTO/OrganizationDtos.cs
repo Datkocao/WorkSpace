@@ -20,3 +20,5 @@ public record InviteMemberRequest(string Email, OrganizationRole? Role);
 public record InvitationResponse(Guid Id, string Email, OrganizationRole Role, DateTime ExpiresAt);
 
 public record AcceptInvitationRequest(string Token);
+
+public record ChangeRoleRequest(OrganizationRole? Role);
