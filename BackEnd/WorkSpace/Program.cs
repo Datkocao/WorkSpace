@@ -43,6 +43,9 @@ namespace WorkSpace
             // Xác thực JWT và dịch vụ tài khoản
             builder.Services.AddWorkSpaceAuth(builder.Configuration);
 
+            // Tổ chức và lời mời
+            builder.Services.AddScoped<WorkSpace.Services.OrganizationService>();
+
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.
