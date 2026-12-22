@@ -303,6 +303,11 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             return Fail<bool>(ServiceError.Conflict, LastOwner);
         }
 
+        // Rời tổ chức thì rời luôn mọi dự án của tổ chức.
+        await db.ProjectMembers
+            .Where(x => x.OrganizationId == organizationId && x.UserId == targetUserId)
+            .ExecuteDeleteAsync(ct);
+
         db.OrganizationMembers.Remove(target);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

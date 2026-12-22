@@ -45,6 +45,7 @@ namespace WorkSpace
 
             // Tổ chức và lời mời
             builder.Services.AddScoped<WorkSpace.Services.OrganizationService>();
+            builder.Services.AddScoped<WorkSpace.Services.ProjectService>();
 
             var app = builder.Build();
 
