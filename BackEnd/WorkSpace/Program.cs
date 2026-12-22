@@ -47,6 +47,10 @@ namespace WorkSpace
             builder.Services.AddScoped<WorkSpace.Services.OrganizationService>();
             builder.Services.AddScoped<WorkSpace.Services.ProjectService>();
 
+            // Công việc và Kanban realtime
+            builder.Services.AddScoped<WorkSpace.Services.TaskService>();
+            builder.Services.AddSignalR();
+
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.
@@ -62,6 +66,7 @@ namespace WorkSpace
             app.UseAuthorization();
 
             app.MapControllers();
+            app.MapHub<WorkSpace.Hubs.BoardHub>("/api/v1/hubs/board");
 
             app.Run();
         }

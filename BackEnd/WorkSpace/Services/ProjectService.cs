@@ -64,6 +64,9 @@ public class ProjectService(AppDbContext db)
             Role = ProjectRole.Manager,
         });
 
+        // Ba cột Kanban mặc định.
+        db.BoardColumns.AddRange(TaskService.DefaultColumns(organizationId, project.Id));
+
         try
         {
             await db.SaveChangesAsync(ct);

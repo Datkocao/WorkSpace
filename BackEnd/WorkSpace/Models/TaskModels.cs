@@ -60,3 +60,33 @@ public class TaskItem : Entity, ITenantEntity
     /// <summary>Tăng mỗi lần sửa, để phát hiện hai người cùng kéo thả.</summary>
     public int Version { get; set; }
 }
+
+/// <summary>Bình luận của công việc. Xóa mềm bằng DeletedAt.</summary>
+public class TaskComment : Entity, ITenantEntity
+{
+    public Guid OrganizationId { get; set; }
+
+    public Guid TaskId { get; set; }
+
+    public Guid AuthorUserId { get; set; }
+
+    public string Body { get; set; } = string.Empty;
+
+    public DateTime? EditedAt { get; set; }
+
+    public DateTime? DeletedAt { get; set; }
+}
+
+/// <summary>Lịch sử thay đổi của công việc.</summary>
+public class TaskActivity : Entity, ITenantEntity
+{
+    public Guid OrganizationId { get; set; }
+
+    public Guid TaskId { get; set; }
+
+    public Guid ActorUserId { get; set; }
+
+    public string Action { get; set; } = string.Empty;
+
+    public string? ChangesJson { get; set; }
+}

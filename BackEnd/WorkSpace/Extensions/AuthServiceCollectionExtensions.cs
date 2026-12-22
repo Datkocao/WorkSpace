@@ -25,6 +25,21 @@ public static class AuthServiceCollectionExtensions
             .AddJwtBearer(options =>
             {
                 options.MapInboundClaims = false;
+                // WebSocket không gửi được header Authorization: SignalR truyền token qua query.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var token = context.Request.Query["access_token"];
+                        if (!string.IsNullOrEmpty(token)
+                            && context.HttpContext.Request.Path.StartsWithSegments("/api/v1/hubs"))
+                        {
+                            context.Token = token;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidIssuer = jwt.Issuer,
