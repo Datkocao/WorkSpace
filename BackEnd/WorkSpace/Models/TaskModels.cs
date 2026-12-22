@@ -1,0 +1,62 @@
+namespace WorkSpace.Models;
+
+/// <summary>Độ ưu tiên công việc. Lưu dạng chữ trong database.</summary>
+public enum TaskPriority
+{
+    Low,
+    Medium,
+    High,
+    Urgent,
+}
+
+/// <summary>Cột trên bảng Kanban của một dự án.</summary>
+public class BoardColumn : Entity, ITenantEntity
+{
+    public Guid OrganizationId { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Thứ tự cột trên bảng, từ trái sang phải.</summary>
+    public int Position { get; set; }
+
+    /// <summary>Công việc nằm trong cột này được xem là hoàn thành.</summary>
+    public bool IsDone { get; set; }
+}
+
+/// <summary>Công việc (bảng tasks). Đặt tên TaskItem để không trùng System.Threading.Tasks.Task.</summary>
+public class TaskItem : Entity, ITenantEntity
+{
+    public Guid OrganizationId { get; set; }
+
+    public Guid ProjectId { get; set; }
+
+    public Guid ColumnId { get; set; }
+
+    /// <summary>Có giá trị nếu đây là công việc con.</summary>
+    public Guid? ParentTaskId { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public Guid? AssigneeUserId { get; set; }
+
+    public Guid ReporterUserId { get; set; }
+
+    public TaskPriority Priority { get; set; } = TaskPriority.Medium;
+
+    public DateOnly? DueDate { get; set; }
+
+    /// <summary>Thứ tự trong cột; dùng số thập phân để chèn giữa hai công việc.</summary>
+    public decimal Position { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    /// <summary>Đầu việc trong biên bản AI đã tạo ra công việc này. Chưa có khóa ngoại (làm ở P4).</summary>
+    public Guid? SourceActionItemId { get; set; }
+
+    /// <summary>Tăng mỗi lần sửa, để phát hiện hai người cùng kéo thả.</summary>
+    public int Version { get; set; }
+}
