@@ -65,17 +65,20 @@ namespace WorkSpace
             builder.Services.AddSingleton<WorkSpace.Services.IFileStorage, WorkSpace.Services.LocalFileStorage>();
             builder.Services.AddScoped<WorkSpace.Services.AttachmentService>();
 
+            WorkSpace.Extensions.WebSecurityExtensions.AddWorkSpaceWebSecurity(builder.Services, builder.Configuration);
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.
-            //if (app.Environment.IsDevelopment())
-            //{
+            if (app.Environment.IsDevelopment())
+            {
                 app.UseSwagger();
                 app.UseSwaggerUI();
-            //}
+            }
 
             app.UseHttpsRedirection();
-
+            app.UseRouting();
+            app.UseCors();
+            app.UseRateLimiter();
             app.UseAuthentication();
             app.UseAuthorization();
 

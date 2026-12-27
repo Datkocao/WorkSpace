@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace WorkSpace.DTO;
 
 public record RegisterRequest(string Email, string Password, string FullName);
@@ -11,7 +13,8 @@ public record UserResponse(Guid Id, string Email, string FullName, string UiLang
 public record AuthResponse(
     string AccessToken,
     DateTime AccessTokenExpiresAt,
-    string RefreshToken,
+    // Không trả trong JSON: AuthController gửi bằng cookie HttpOnly.
+    [property: JsonIgnore] string RefreshToken,
     DateTime RefreshTokenExpiresAt,
     UserResponse User);
 
