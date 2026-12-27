@@ -47,9 +47,23 @@ namespace WorkSpace
             builder.Services.AddScoped<WorkSpace.Services.OrganizationService>();
             builder.Services.AddScoped<WorkSpace.Services.ProjectService>();
 
+            // Nhật ký thao tác
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddScoped<WorkSpace.Services.IAuditService, WorkSpace.Services.AuditService>();
+
+            // Hồ sơ cá nhân
+            builder.Services.AddScoped<WorkSpace.Services.ProfileService>();
+
             // Công việc và Kanban realtime
             builder.Services.AddScoped<WorkSpace.Services.TaskService>();
             builder.Services.AddSignalR();
+
+            // Báo cáo dự án
+            builder.Services.AddScoped<WorkSpace.Services.ReportService>();
+
+            // Tệp đính kèm
+            builder.Services.AddSingleton<WorkSpace.Services.IFileStorage, WorkSpace.Services.LocalFileStorage>();
+            builder.Services.AddScoped<WorkSpace.Services.AttachmentService>();
 
             var app = builder.Build();
 

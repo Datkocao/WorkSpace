@@ -6,7 +6,7 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class ProjectService(AppDbContext db)
+public class ProjectService(AppDbContext db, IAuditService audit)
 {
     private const string ProjectNotFound = "Không tìm thấy dự án.";
 
@@ -66,6 +66,8 @@ public class ProjectService(AppDbContext db)
 
         // Ba cột Kanban mặc định.
         db.BoardColumns.AddRange(TaskService.DefaultColumns(organizationId, project.Id));
+
+        audit.Add(organizationId, userId, "project.created", "project", project.Id);
 
         try
         {
@@ -136,6 +138,7 @@ public class ProjectService(AppDbContext db)
         project.Name = name;
         project.Description = description;
         project.Status = status;
+        audit.Add(organizationId, userId, "project.updated", "project", projectId, new { status = status.ToString() });
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<ProjectResponse>.Ok(ToResponse(project));
@@ -209,6 +212,8 @@ public class ProjectService(AppDbContext db)
             member.Role = role;
         }
 
+        audit.Add(organizationId, userId, "project.member_set", "project", projectId,
+            new { targetUserId, role = role.ToString() });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -229,13 +234,21 @@ public class ProjectService(AppDbContext db)
             return Fail<bool>(ServiceError.Forbidden, NoPermission);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var removed = await db.ProjectMembers
             .Where(x => x.OrganizationId == organizationId && x.ProjectId == projectId && x.UserId == targetUserId)
             .ExecuteDeleteAsync(ct);
 
-        return removed == 0
-            ? Fail<bool>(ServiceError.NotFound, "Không tìm thấy thành viên.")
-            : ServiceResult<bool>.Ok(true);
+        if (removed == 0)
+        {
+            return Fail<bool>(ServiceError.NotFound, "Không tìm thấy thành viên.");
+        }
+
+        audit.Add(organizationId, userId, "project.member_removed", "project", projectId, new { targetUserId });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return ServiceResult<bool>.Ok(true);
     }
 
     // Trả về dự án nếu người dùng được xem, kèm cờ được quản lý hay không.

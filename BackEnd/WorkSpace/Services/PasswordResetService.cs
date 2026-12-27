@@ -9,7 +9,7 @@ using WorkSpace.Models;
 namespace WorkSpace.Services;
 
 /// <summary>Quên mật khẩu bằng mã OTP gửi qua email.</summary>
-public class PasswordResetService(AppDbContext db, EmailQueue emails, IOptions<JwtOptions> jwt)
+public class PasswordResetService(AppDbContext db, EmailQueue emails, IOptions<JwtOptions> jwt, IAuditService audit)
 {
     private const int OtpMinutes = 10;
     private const int MaxAttempts = 5;
@@ -132,6 +132,8 @@ public class PasswordResetService(AppDbContext db, EmailQueue emails, IOptions<J
             .Where(x => x.UserId == user.Id && x.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.UpdatedAt, now), ct);
 
+        audit.Add(null, user.Id, "auth.password_reset", "user", user.Id);
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
         return ServiceResult<bool>.Ok(true);

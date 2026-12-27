@@ -30,6 +30,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
     public DbSet<TaskActivity> TaskActivities => Set<TaskActivity>();
 
+    // Tài liệu và tệp đính kèm
+    public DbSet<FileRecord> Files => Set<FileRecord>();
+
+    // Quản trị
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

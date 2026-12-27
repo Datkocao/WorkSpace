@@ -11,7 +11,7 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class OrganizationService(AppDbContext db, EmailQueue emails)
+public class OrganizationService(AppDbContext db, EmailQueue emails, IAuditService audit)
 {
     private const int InvitationDays = 7;
 
@@ -48,6 +48,7 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             JoinedAt = DateTime.UtcNow,
         });
 
+        audit.Add(organization.Id, userId, "organization.created", "organization", organization.Id);
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<OrganizationResponse>.Ok(
@@ -149,6 +150,7 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             ExpiresAt = now.AddDays(InvitationDays),
         };
         db.OrganizationInvitations.Add(invitation);
+        audit.Add(organizationId, userId, "invitation.created", "invitation", invitation.Id, new { email, role = role.ToString() });
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -212,6 +214,7 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             Role = invitation.Role,
             JoinedAt = now,
         });
+        audit.Add(organization.Id, userId, "invitation.accepted", "invitation", invitation.Id);
 
         try
         {
@@ -263,6 +266,8 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             return Fail<bool>(ServiceError.Conflict, LastOwner);
         }
 
+        audit.Add(organizationId, userId, "member.role_changed", "user", targetUserId,
+            new { from = target.Role.ToString(), to = role.ToString() });
         target.Role = role;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -309,6 +314,7 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             .ExecuteDeleteAsync(ct);
 
         db.OrganizationMembers.Remove(target);
+        audit.Add(organizationId, userId, "member.removed", "user", targetUserId);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -365,12 +371,19 @@ public class OrganizationService(AppDbContext db, EmailQueue emails)
             pending = pending.Where(x => x.Role == OrganizationRole.Member);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var revoked = await pending.ExecuteUpdateAsync(
             s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.UpdatedAt, now), ct);
+        if (revoked == 0)
+        {
+            return Fail<bool>(ServiceError.NotFound, "Không tìm thấy lời mời.");
+        }
 
-        return revoked == 0
-            ? Fail<bool>(ServiceError.NotFound, "Không tìm thấy lời mời.")
-            : ServiceResult<bool>.Ok(true);
+        audit.Add(organizationId, userId, "invitation.revoked", "invitation", invitationId);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return ServiceResult<bool>.Ok(true);
     }
 
     // Khóa dòng tổ chức để các thao tác về thành viên chạy lần lượt (giữ luôn còn ít nhất một Owner).

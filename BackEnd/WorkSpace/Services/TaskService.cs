@@ -8,7 +8,7 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class TaskService(AppDbContext db, IHubContext<BoardHub> hub, ILogger<TaskService> logger)
+public class TaskService(AppDbContext db, IHubContext<BoardHub> hub, ILogger<TaskService> logger, IAuditService audit)
 {
     private const string ProjectNotFound = "Không tìm thấy dự án.";
     private const string TaskNotFound = "Không tìm thấy công việc.";
@@ -30,6 +30,9 @@ public class TaskService(AppDbContext db, IHubContext<BoardHub> hub, ILogger<Tas
 
     public async Task<bool> CanViewAsync(Guid userId, Guid organizationId, Guid projectId, CancellationToken ct) =>
         await GetAccessAsync(userId, organizationId, projectId, ct) is not null;
+
+    public async Task<bool> CanManageAsync(Guid userId, Guid organizationId, Guid projectId, CancellationToken ct) =>
+        (await GetAccessAsync(userId, organizationId, projectId, ct))?.CanManage == true;
 
     // ----- Bảng Kanban, tìm kiếm và lọc -----
 
@@ -266,6 +269,8 @@ public class TaskService(AppDbContext db, IHubContext<BoardHub> hub, ILogger<Tas
         await db.Tasks
             .Where(x => x.OrganizationId == organizationId && (x.Id == taskId || x.ParentTaskId == taskId))
             .ExecuteDeleteAsync(ct);
+        audit.Add(organizationId, userId, "task.deleted", "task", taskId, new { task.Title });
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await NotifyAsync(projectId, "task.deleted", taskId);
 
