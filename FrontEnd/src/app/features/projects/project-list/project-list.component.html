@@ -1,0 +1,22 @@
+@if (canCreate()) {
+  <form class="row" (ngSubmit)="create()">
+    <input name="name" [(ngModel)]="form.name" placeholder="Tên dự án" />
+    <input name="code" [(ngModel)]="form.code" maxlength="10" placeholder="Mã (2-10 ký tự)" />
+    <input name="description" [(ngModel)]="form.description" placeholder="Mô tả" />
+    <button>Tạo</button>
+  </form>
+}
+@if (error()) { <p class="error">{{ error() }}</p> }
+<table>
+  <tr><th>Mã</th><th>Tên dự án</th><th>Mô tả</th><th>Trạng thái</th></tr>
+  @for (p of items(); track p.id) {
+    <tr>
+      <td>{{ p.code }}</td>
+      <td><a [routerLink]="['/organizations', organizationId(), 'projects', p.id]">{{ p.name }}</a></td>
+      <td>{{ p.description }}</td>
+      <td>{{ p.status === 'Active' ? 'Đang chạy' : 'Lưu trữ' }}</td>
+    </tr>
+  } @empty {
+    <tr><td colspan="4">{{ items() ? 'Chưa có dự án nào.' : 'Đang tải…' }}</td></tr>
+  }
+</table>

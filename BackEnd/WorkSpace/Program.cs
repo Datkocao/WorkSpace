@@ -45,6 +45,7 @@ namespace WorkSpace
 
             // Tổ chức và lời mời
             builder.Services.AddScoped<WorkSpace.Services.OrganizationService>();
+            builder.Services.AddScoped<WorkSpace.Services.InvitationService>();
             builder.Services.AddScoped<WorkSpace.Services.ProjectService>();
 
             // Nhật ký thao tác

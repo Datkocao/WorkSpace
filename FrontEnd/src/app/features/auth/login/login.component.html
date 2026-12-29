@@ -1,0 +1,19 @@
+<form [formGroup]="form" (ngSubmit)="submit()">
+  <h1>{{ registering() ? 'Tạo tài khoản' : 'Đăng nhập WorkSpace' }}</h1>
+  @if (registering()) {
+    <label>Họ tên <input [(ngModel)]="fullName" [ngModelOptions]="{ standalone: true }" /></label>
+  }
+  <label>Email <input type="email" formControlName="email" autocomplete="username" /></label>
+  <label>Mật khẩu
+    <input type="password" formControlName="password" autocomplete="current-password" />
+  </label>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  <button [disabled]="form.invalid || loading()">
+    {{ loading() ? 'Đang xử lý…' : registering() ? 'Đăng ký' : 'Đăng nhập' }}
+  </button>
+  <button type="button" (click)="registering.set(!registering())">
+    {{ registering() ? 'Đã có tài khoản' : 'Tạo tài khoản mới' }}
+  </button>
+</form>

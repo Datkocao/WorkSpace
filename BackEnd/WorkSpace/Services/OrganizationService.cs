@@ -11,7 +11,7 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class OrganizationService(AppDbContext db, EmailQueue emails, IAuditService audit)
+public class OrganizationService(AppDbContext db, EmailQueue emails, IAuditService audit, IConfiguration config)
 {
     private const int InvitationDays = 7;
 
@@ -160,15 +160,38 @@ public class OrganizationService(AppDbContext db, EmailQueue emails, IAuditServi
             .Select(x => x.Name)
             .FirstAsync(ct);
 
+        var frontendUrl = (config["Frontend:BaseUrl"] ?? "http://localhost:4200").TrimEnd('/');
+
         emails.Enqueue(new EmailMessage(
             email,
             $"Lời mời tham gia {organizationName} trên WorkSpace",
             $"Bạn được mời tham gia tổ chức {organizationName}.\n"
-            + $"Đăng nhập bằng email này rồi nhập mã mời:\n{token}\n"
-            + $"Mã có hiệu lực trong {InvitationDays} ngày."));
+            + $"Đăng nhập bằng email này để xem và xác nhận lời mời:\n{frontendUrl}/\n"
+            + $"Lời mời có hiệu lực trong {InvitationDays} ngày."));
 
         return ServiceResult<InvitationResponse>.Ok(
             new InvitationResponse(invitation.Id, invitation.Email, invitation.Role, invitation.ExpiresAt));
+    }
+
+    /// <summary>Xem lời mời trước khi nhận, không thay đổi dữ liệu.</summary>
+    public async Task<ServiceResult<InvitationPreviewResponse>> PreviewAsync(
+        Guid userId, AcceptInvitationRequest request, CancellationToken ct)
+    {
+        var hash = TokenService.Hash((request.Token ?? string.Empty).Trim());
+        var now = DateTime.UtcNow;
+
+        var preview = await (
+            from invitation in db.OrganizationInvitations
+            join organization in db.Organizations on invitation.OrganizationId equals organization.Id
+            join user in db.Users on invitation.Email equals user.Email
+            where invitation.TokenHash == hash && user.Id == userId && user.IsActive && organization.IsActive
+                && invitation.AcceptedAt == null && invitation.RevokedAt == null && invitation.ExpiresAt > now
+            select new InvitationPreviewResponse(organization.Name, invitation.Role))
+            .FirstOrDefaultAsync(ct);
+
+        return preview is null
+            ? Fail<InvitationPreviewResponse>(ServiceError.NotFound, BadInvitation)
+            : ServiceResult<InvitationPreviewResponse>.Ok(preview);
     }
 
     public async Task<ServiceResult<OrganizationResponse>> AcceptAsync(

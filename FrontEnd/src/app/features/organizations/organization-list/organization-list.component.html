@@ -1,0 +1,16 @@
+<app-my-invitations (accepted)="load()" />
+<h1>Tổ chức của bạn</h1>
+<form class="row" (ngSubmit)="create()">
+  <input name="name" [(ngModel)]="name" maxlength="200" placeholder="Tên tổ chức mới" />
+  <button>Tạo</button>
+</form>
+@if (error()) { <p class="error">{{ error() }}</p> }
+<div class="cards">
+  @for (o of items(); track o.id) {
+    <a class="card" [routerLink]="['/organizations', o.id]" [state]="{ org: o }">
+      <strong>{{ o.name }}</strong><small>{{ o.myRole }}</small>
+    </a>
+  } @empty {
+    <p>{{ items() ? 'Bạn chưa có tổ chức nào.' : 'Đang tải…' }}</p>
+  }
+</div>

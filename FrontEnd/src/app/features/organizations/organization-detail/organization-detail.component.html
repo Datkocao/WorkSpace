@@ -1,0 +1,47 @@
+<a routerLink="/">← Tổ chức</a>
+<h1>{{ org()?.name }}</h1>
+@if (message()) { <p role="status">{{ message() }}</p> }
+
+<nav class="row tabs">
+  <button [class.active]="tab() === 'projects'" (click)="tab.set('projects')">Dự án</button>
+  <button [class.active]="tab() === 'members'" (click)="tab.set('members')">Thành viên</button>
+</nav>
+
+@if (tab() === 'projects') {
+  @if (org(); as o) {
+    <app-project-list [organizationId]="o.id" [canCreate]="canManage()" />
+  }
+} @else {
+<h2>Thành viên</h2>
+@for (m of members(); track m.userId) {
+  <div class="row item">
+    <span>{{ m.fullName }} <small>{{ m.email }}</small></span>
+    @if (myRole() === 'Owner') {
+      <select [ngModel]="m.role" (ngModelChange)="changeRole(m, $event)">
+        <option>Owner</option><option>Admin</option><option>Member</option>
+      </select>
+    } @else { <small>{{ m.role }}</small> }
+    @if (canRemove(m)) {
+      <button (click)="remove(m)">{{ m.userId === me()?.id ? 'Rời' : 'Xóa' }}</button>
+    }
+  </div>
+}
+
+@if (canManage()) {
+  <h2>Mời thành viên</h2>
+  <form class="row" (ngSubmit)="invite()">
+    <input type="email" name="email" [(ngModel)]="email" placeholder="Email" />
+    <select name="role" [(ngModel)]="role">
+      <option>Member</option>
+      @if (myRole() === 'Owner') { <option>Admin</option> }
+    </select>
+    <button>Mời</button>
+  </form>
+  @for (i of invitations(); track i.id) {
+    <div class="row item">
+      <span>{{ i.email }} <small>{{ i.role }}, đang chờ</small></span>
+      <button (click)="revoke(i)">Hủy</button>
+    </div>
+  }
+}
+}

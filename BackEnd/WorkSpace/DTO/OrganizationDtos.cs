@@ -21,4 +21,6 @@ public record InvitationResponse(Guid Id, string Email, OrganizationRole Role, D
 
 public record AcceptInvitationRequest(string Token);
 
+public record InvitationPreviewResponse(string OrganizationName, OrganizationRole Role);
+
 public record ChangeRoleRequest(OrganizationRole? Role);

@@ -50,6 +50,10 @@ public class OrganizationsController(OrganizationService organizations) : ApiCon
     private IActionResult NoContentOrError(ServiceResult<bool> result) =>
         result.Error is null ? NoContent() : ToActionResult(result);
 
+    [HttpPost("/api/v1/invitations/preview")]
+    public async Task<IActionResult> Preview(AcceptInvitationRequest request, CancellationToken ct) =>
+        ToActionResult(await organizations.PreviewAsync(User.GetUserId(), request, ct));
+
     [HttpPost("/api/v1/invitations/accept")]
     public async Task<IActionResult> Accept(AcceptInvitationRequest request, CancellationToken ct) =>
         ToActionResult(await organizations.AcceptAsync(User.GetUserId(), request, ct));

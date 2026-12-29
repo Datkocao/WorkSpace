@@ -1,0 +1,45 @@
+<a [routerLink]="['/organizations', orgId]">← Dự án</a>
+@if (message()) { <p role="status">{{ message() }}</p> }
+@if (project(); as p) {
+  <h1>{{ p.code }} · {{ p.name }}</h1>
+  @if (canManage()) {
+    <form class="row" (ngSubmit)="save()">
+      <input name="name" [(ngModel)]="p.name" placeholder="Tên dự án" />
+      <input name="description" [(ngModel)]="p.description" placeholder="Mô tả" />
+      <select name="status" [(ngModel)]="p.status">
+        <option value="Active">Đang chạy</option><option value="Archived">Lưu trữ</option>
+      </select>
+      <button>Lưu</button>
+    </form>
+  } @else { <p>{{ p.description }}</p> }
+
+  <h2>Thành viên dự án</h2>
+  @for (m of members(); track m.userId) {
+    <div class="row item">
+      <span>{{ m.fullName }} <small>{{ m.email }}</small></span>
+      @if (canManage()) {
+        <span class="row">
+          <select [ngModel]="m.role" (ngModelChange)="setRole(m.userId, $event)">
+            <option>Manager</option><option>Member</option>
+          </select>
+          <button (click)="remove(m)">Xóa</button>
+        </span>
+      } @else { <small>{{ m.role }}</small> }
+    </div>
+  }
+  @if (canManage()) {
+    <form class="row" (ngSubmit)="add()">
+      <select name="userId" [(ngModel)]="userId">
+        <option value="">Chọn người trong tổ chức</option>
+        @for (o of candidates(); track o.userId) {
+          <option [value]="o.userId">{{ o.fullName }}</option>
+        }
+      </select>
+      <select name="role" [(ngModel)]="role"><option>Member</option><option>Manager</option></select>
+      <button>Thêm</button>
+    </form>
+       @if (!candidates().length) {
+      <p><small>Không còn ai để thêm. Hãy mời người vào tổ chức ở tab Thành viên.</small></p>
+    }
+  }
+}

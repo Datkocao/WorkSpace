@@ -1,0 +1,52 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { switchMap } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
+
+@Component({
+  selector: 'app-login',
+  imports: [ReactiveFormsModule, FormsModule],
+  templateUrl: './login.component.html',
+  styleUrl: './login.component.css',
+})
+export class LoginComponent {
+  private auth = inject(AuthService);
+  private router = inject(Router);
+
+  readonly form = inject(FormBuilder).nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', Validators.required],
+  });
+  private returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl') || '/';
+
+  readonly registering = signal(false);
+  fullName = '';
+  readonly loading = signal(false);
+  readonly error = signal('');
+
+  submit() {
+    if (this.form.invalid || this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    const { email, password } = this.form.getRawValue();
+
+    const login = this.auth.login(email, password);
+    const request = this.registering()
+      ? this.auth.register(email, password, this.fullName.trim()).pipe(switchMap(() => login))
+      : login;
+
+    request.subscribe({
+      next: () => this.router.navigateByUrl(this.returnUrl),
+      error: (e: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.error.set(
+          e.status === 429
+            ? 'Bạn thử quá nhiều lần. Hãy đợi một phút.'
+            : (e.error?.message ?? `Không kết nối được máy chủ (mã ${e.status}).`),
+        );
+      },
+    });
+  }
+}
