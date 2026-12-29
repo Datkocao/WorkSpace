@@ -1,0 +1,102 @@
+<div class="row item">
+  <span class="row">
+    <button (click)="copyLink()">Copy link</button>
+    @if (task().parentTaskId) { <button (click)="opened.emit(task().parentTaskId)">Việc cha</button> }
+  </span>
+  <button (click)="opened.emit(null)">✕</button>
+</div>
+@if (message()) { <p role="status">{{ message() }}</p> }
+@if (draft) {
+  @if (draft.version < task().version) {
+    <p class="error">Việc này vừa được thay đổi. <button (click)="reset()">Tải bản mới</button></p>
+  }
+  <fieldset [disabled]="readonly()">
+    <label>Tiêu đề <input [(ngModel)]="draft.title" maxlength="300" /></label>
+    <label>Mô tả <textarea rows="4" [(ngModel)]="draft.description"></textarea></label>
+    <label>Người làm
+      <select [(ngModel)]="draft.assigneeUserId">
+        <option [ngValue]="null">Chưa giao</option>
+        @for (m of members(); track m.userId) { <option [ngValue]="m.userId">{{ m.fullName }}</option> }
+      </select>
+    </label>
+    <label>Ưu tiên
+      <select [(ngModel)]="draft.priority">
+        @for (p of priorities; track p[0]) { <option [value]="p[0]">{{ p[1] }}</option> }
+      </select>
+    </label>
+    <label>Hạn <input type="date" [(ngModel)]="draft.dueDate" /></label>
+    <div class="row"><button (click)="save()">Lưu</button>@if (canManage() || task().reporterUserId === me()) { <button (click)="remove()">Xóa</button> }</div>
+  </fieldset>
+}
+
+@if (!task().parentTaskId) {
+  <h3>Việc con</h3>
+  @for (s of subtasks(); track s.id) {
+    <div class="row item">
+      <span class="row">
+        <input type="checkbox" [checked]="!!s.completedAt" [disabled]="readonly() || !s.completedAt" (click)="$event.preventDefault(); toggle(s)" />
+        {{ s.title }}
+      </span>
+      <button (click)="opened.emit(s.id)">Mở</button>
+    </div>
+  }
+  @if (!readonly()) {
+    <input [(ngModel)]="subtask" placeholder="Thêm việc con, nhấn Enter" maxlength="300" (keydown.enter)="addSubtask()" />
+  }
+}
+
+<h3>Tệp đính kèm</h3>
+@for (f of files(); track f.id) {
+  <div class="row item">
+    <span>{{ f.fileName }} <small>· {{ nameOf()(f.uploadedByUserId) || 'Thành viên cũ' }}</small></span>
+    <span class="row">
+      <button (click)="download(f)">Tải</button>
+      @if (!readonly() && (canManage() || f.uploadedByUserId === me())) { <button (click)="removeFile(f)">Xóa</button> }
+    </span>
+  </div>
+}
+@if (!readonly()) { <input #file type="file" (change)="upload(file)" /> }
+
+<h3>Công việc được giao</h3>
+@if (task().reviewStatus === 'Returned') { <p class="error">Bị trả lại: {{ task().returnReason }}</p> }
+@if (task().submittedByUserId; as by) {
+  <p>{{ nameOf()(by) || 'Thành viên cũ' }} đã nộp<br />{{ task().submissionNote }}</p>
+}
+@if (task().completedAt) {
+  <p>Đã hoàn thành.</p>
+} @else if (task().reviewStatus === 'Pending') {
+  <p>Đang chờ Manager duyệt.</p>
+  @if (canApprove() && !readonly()) {
+    <textarea rows="2" [(ngModel)]="reason" maxlength="1000" placeholder="Lý do (nếu trả lại)"></textarea>
+    <div class="row"><button (click)="review(true)">Duyệt</button><button (click)="review(false)">Trả lại</button></div>
+  }
+} @else if (!readonly() && (!task().assigneeUserId || task().assigneeUserId === me())) {
+  <p><small>Đính kèm tệp ở mục trên hoặc viết ghi chú/link (bắt buộc một trong hai).</small></p>
+  <textarea rows="3" [(ngModel)]="note" maxlength="2000" placeholder="Ghi chú, link Git..."></textarea>
+  <div><button (click)="submit()">Nộp</button></div>
+}
+
+<h3>Bình luận</h3>
+@for (c of comments(); track c.id) {
+  <div class="item">
+    <strong>{{ c.authorName }}</strong> <small>{{ c.editedAt ? '(đã sửa)' : '' }}</small>
+    <div>{{ c.body }}</div>
+    @if (!readonly()) {
+      <span class="row">
+        @if (c.authorUserId === me()) { <button (click)="editComment(c)">Sửa</button> }
+        @if (canManage() || c.authorUserId === me()) { <button (click)="removeComment(c)">Xóa</button> }
+      </span>
+    }
+  </div>
+}
+@if (!readonly()) {
+  <div class="row">
+    <input [(ngModel)]="comment" placeholder="Viết bình luận" (keydown.enter)="addComment()" />
+    <button (click)="addComment()">Gửi</button>
+  </div>
+}
+
+<h3>Lịch sử</h3>
+@for (a of activities(); track a.id) {
+  <div><small>{{ a.createdAt.slice(0, 10) }} · {{ a.actorName }} {{ actions[a.action] ?? a.action }}</small></div>
+}

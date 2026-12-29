@@ -1,4 +1,4 @@
-<a [routerLink]="['/organizations', orgId]">← Dự án</a>
+<a [routerLink]="['/organizations', orgId, 'projects', project()?.id]">← Bảng công việc</a>
 @if (message()) { <p role="status">{{ message() }}</p> }
 @if (project(); as p) {
   <h1>{{ p.code }} · {{ p.name }}</h1>

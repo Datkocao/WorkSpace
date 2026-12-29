@@ -9,6 +9,15 @@ public enum TaskPriority
     Urgent,
 }
 
+/// <summary>Trạng thái nộp và duyệt của công việc.</summary>
+public enum ReviewStatus
+{
+    None,
+    Pending,
+    Returned,
+    Approved,
+}
+
 /// <summary>Cột trên bảng Kanban của một dự án.</summary>
 public class BoardColumn : Entity, ITenantEntity
 {
@@ -53,6 +62,16 @@ public class TaskItem : Entity, ITenantEntity
     public decimal Position { get; set; }
 
     public DateTime? CompletedAt { get; set; }
+
+    public ReviewStatus ReviewStatus { get; set; }
+
+    public string? SubmissionNote { get; set; }
+
+    public Guid? SubmittedByUserId { get; set; }
+
+    public DateTime? SubmittedAt { get; set; }
+
+    public string? ReturnReason { get; set; }
 
     /// <summary>Đầu việc trong biên bản AI đã tạo ra công việc này. Chưa có khóa ngoại (làm ở P4).</summary>
     public Guid? SourceActionItemId { get; set; }

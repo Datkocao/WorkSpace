@@ -29,6 +29,10 @@ public sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         builder.Property(x => x.Description).HasMaxLength(10000);
         builder.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.Position).HasPrecision(20, 10);
+        builder.Property(x => x.ReviewStatus).HasConversion<string>().HasMaxLength(20).IsRequired()
+            .HasDefaultValue(ReviewStatus.None);
+        builder.Property(x => x.SubmissionNote).HasMaxLength(2000);
+        builder.Property(x => x.ReturnReason).HasMaxLength(1000);
 
         builder.HasIndex(x => new { x.OrganizationId, x.ProjectId, x.ColumnId, x.Position });
         builder.HasIndex(x => new { x.OrganizationId, x.AssigneeUserId });

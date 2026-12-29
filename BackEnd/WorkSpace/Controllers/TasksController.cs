@@ -8,6 +8,7 @@ using WorkSpace.Services;
 namespace WorkSpace.Controllers;
 
 [Authorize]
+[BlockArchivedProject]
 [Route("api/v1/organizations/{organizationId:guid}/projects/{projectId:guid}")]
 public class TasksController(TaskService tasks) : ApiControllerBase
 {
@@ -38,6 +39,21 @@ public class TasksController(TaskService tasks) : ApiControllerBase
     public async Task<IActionResult> Move(
         Guid organizationId, Guid projectId, Guid taskId, MoveTaskRequest request, CancellationToken ct) =>
         ToActionResult(await tasks.MoveAsync(User.GetUserId(), organizationId, projectId, taskId, request, ct));
+
+    [HttpPost("tasks/{taskId:guid}/submit")]
+    public async Task<IActionResult> Submit(
+        Guid organizationId, Guid projectId, Guid taskId, SubmitTaskRequest request, CancellationToken ct) =>
+        ToActionResult(await tasks.SubmitAsync(User.GetUserId(), organizationId, projectId, taskId, request, ct));
+
+    [HttpPost("tasks/{taskId:guid}/approve")]
+    public async Task<IActionResult> Approve(
+        Guid organizationId, Guid projectId, Guid taskId, ReviewTaskRequest request, CancellationToken ct) =>
+        ToActionResult(await tasks.ReviewAsync(User.GetUserId(), organizationId, projectId, taskId, request, true, ct));
+
+    [HttpPost("tasks/{taskId:guid}/return")]
+    public async Task<IActionResult> Return(
+        Guid organizationId, Guid projectId, Guid taskId, ReviewTaskRequest request, CancellationToken ct) =>
+        ToActionResult(await tasks.ReviewAsync(User.GetUserId(), organizationId, projectId, taskId, request, false, ct));
 
     [HttpDelete("tasks/{taskId:guid}")]
     public async Task<IActionResult> Delete(Guid organizationId, Guid projectId, Guid taskId, CancellationToken ct)

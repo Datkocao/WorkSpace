@@ -1,0 +1,46 @@
+<a [routerLink]="['/organizations', orgId]">← Dự án</a>
+<div class="row item head">
+  <h1>{{ project()?.code }} · {{ project()?.name }}</h1>
+  <a [routerLink]="['settings']">Cài đặt</a>
+</div>
+@if (project()?.status === 'Archived') { <p class="error">Dự án đã lưu trữ, chỉ được xem.</p> }
+@if (message()) { <p role="status">{{ message() }}</p> }
+
+<div class="row">
+  <input placeholder="Tìm kiếm..." [ngModel]="search()" (ngModelChange)="search.set($event)" />
+  <select [ngModel]="assignee()" (ngModelChange)="assignee.set($event)" [disabled]="mine()">
+    <option value="">Mọi người làm</option>
+    @for (m of members(); track m.userId) { <option [value]="m.userId">{{ m.fullName }}</option> }
+  </select>
+  <select [ngModel]="priority()" (ngModelChange)="priority.set($event)">
+    <option value="">Mọi mức ưu tiên</option>
+    @for (p of priorities; track p[0]) { <option [value]="p[0]">{{ p[1] }}</option> }
+  </select>
+  <button [class.active]="mine()" (click)="mine.set(!mine())">Việc của tôi</button>
+</div>
+
+<div class="board" cdkDropListGroup>
+  @for (column of view(); track column.id) {
+    <section>
+      <h2>{{ column.name }} ({{ column.tasks.length }})</h2>
+      <div class="list" cdkDropList [cdkDropListData]="column" [cdkDropListDisabled]="readonly()"
+        (cdkDropListDropped)="drop($event)">
+        @for (task of column.tasks; track task.id) {
+          <app-task-card cdkDrag [cdkDragData]="task" [task]="task" [assignee]="name(task.assigneeUserId)"
+            [done]="doneCount(task.id)" [total]="subtasks(task.id).length" (click)="open(task.id)" />
+        }
+      </div>
+      @if (!readonly() && !column.isDone) {
+        <input #title placeholder="+ Thêm việc, nhấn Enter" maxlength="300" (keydown.enter)="add(column, title)" />
+      }
+    </section>
+  }
+</div>
+
+@if (openTask(); as task) {
+  @for (id of [task.id]; track id) {
+    <app-task-detail [orgId]="orgId" [projectId]="projectId" [task]="task" [subtasks]="subtasks(task.id)"
+      [members]="members()" [columns]="columns()" [readonly]="readonly()" [tick]="tick()" [canManage]="canManage()" [canApprove]="canApprove()" [nameOf]="nameOf"
+      (changed)="load()" (opened)="open($event)" />
+  }
+}

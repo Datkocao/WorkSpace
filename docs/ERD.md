@@ -156,6 +156,11 @@ erDiagram
         timestamptz updated_at
     }
     tasks {
+        text review_status "None, Pending, Returned, Approved"
+        text submission_note
+        uuid submitted_by_user_id
+        timestamptz submitted_at
+        text return_reason
         uuid id PK
         uuid organization_id FK
         uuid project_id FK

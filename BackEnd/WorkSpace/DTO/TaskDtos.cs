@@ -7,7 +7,13 @@ public record ColumnResponse(Guid Id, string Name, int Position, bool IsDone, Li
 public record TaskResponse(
     Guid Id, Guid ColumnId, Guid? ParentTaskId, string Title, string? Description,
     Guid? AssigneeUserId, Guid ReporterUserId, TaskPriority Priority, DateOnly? DueDate,
-    decimal Position, DateTime? CompletedAt, int Version);
+    decimal Position, DateTime? CompletedAt, int Version,
+    ReviewStatus ReviewStatus, string? SubmissionNote, Guid? SubmittedByUserId, DateTime? SubmittedAt,
+    string? ReturnReason);
+
+public record SubmitTaskRequest(string? Note, int Version);
+
+public record ReviewTaskRequest(string? Reason, int Version);
 
 public record CreateTaskRequest(
     Guid ColumnId, Guid? ParentTaskId, string Title, string? Description,

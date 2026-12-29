@@ -6,6 +6,7 @@ using WorkSpace.Services;
 namespace WorkSpace.Controllers;
 
 [Authorize]
+[BlockArchivedProject]
 [Route("api/v1/organizations/{organizationId:guid}/projects/{projectId:guid}/tasks/{taskId:guid}/attachments")]
 public class AttachmentsController(AttachmentService attachments) : ApiControllerBase
 {

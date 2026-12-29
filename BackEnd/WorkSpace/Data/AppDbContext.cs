@@ -33,6 +33,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     // Tài liệu và tệp đính kèm
     public DbSet<FileRecord> Files => Set<FileRecord>();
 
+    // Thông báo
+    public DbSet<Notification> Notifications => Set<Notification>();
+
     // Quản trị
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
