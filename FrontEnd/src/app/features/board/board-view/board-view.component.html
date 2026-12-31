@@ -22,7 +22,33 @@
 <div class="board" cdkDropListGroup>
   @for (column of view(); track column.id) {
     <section>
-      <h2>{{ column.name }} ({{ column.tasks.length }})</h2>
+      @if (editing() === column.id) {
+        <input #box [value]="column.name" maxlength="100" (keydown.enter)="rename(column, box.value)"
+          (keydown.escape)="editing.set('')" (blur)="rename(column, box.value)" />
+      } @else {
+        <h2>{{ column.name }} ({{ column.tasks.length }})</h2>
+      }
+      @if (canApprove() && !readonly()) {
+        <div class="tools">
+          <button title="Đổi tên" (click)="editing.set(column.id)">✎</button>
+          @if (!column.isDone) {
+            <button title="Sang trái" [disabled]="$first" (click)="shift(column, -1)">◀</button>
+            <button title="Sang phải" [disabled]="$index >= working().length - 1" (click)="shift(column, 1)">▶</button>
+            <button title="Xóa cột" [disabled]="working().length <= 1" (click)="askRemove(column)">✕</button>
+          }
+        </div>
+        @if (deleting() === column.id) {
+          <p>Chuyển công việc sang:
+            <select [(ngModel)]="moveTo">
+              @for (c of working(); track c.id) {
+                @if (c.id !== column.id) { <option [value]="c.id">{{ c.name }}</option> }
+              }
+            </select>
+            <button (click)="confirmRemove(column)">Xóa cột</button>
+            <button (click)="deleting.set('')">Hủy</button>
+          </p>
+        }
+      }
       <div class="list" cdkDropList [cdkDropListData]="column" [cdkDropListDisabled]="readonly()"
         (cdkDropListDropped)="drop($event)">
         @for (task of column.tasks; track task.id) {
@@ -33,6 +59,11 @@
       @if (!readonly() && !column.isDone) {
         <input #title placeholder="+ Thêm việc, nhấn Enter" maxlength="300" (keydown.enter)="add(column, title)" />
       }
+    </section>
+  }
+  @if (canApprove() && !readonly() && columns().length < 10) {
+    <section>
+      <input #column placeholder="+ Thêm cột, nhấn Enter" maxlength="100" (keydown.enter)="addColumn(column)" />
     </section>
   }
 </div>

@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HubConnectionBuilder } from '@microsoft/signalr';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Member, Role } from '../../../models/organization.model';
 import { Project, ProjectMember } from '../../../models/project.model';
@@ -132,6 +132,60 @@ export class BoardViewComponent {
 
   doneCount(id: string) {
     return this.subtasks(id).filter((t) => t.completedAt).length;
+  }
+
+  readonly editing = signal('');
+  readonly deleting = signal('');
+  moveTo = '';
+  readonly working = computed(() => this.columns().filter((c) => !c.isDone));
+
+  addColumn(input: HTMLInputElement) {
+    const name = input.value.trim();
+    if (!name) return;
+    input.value = '';
+    this.changeColumns(this.api.addColumn(name));
+  }
+
+  rename(column: Column, value: string) {
+    if (this.editing() !== column.id) return;
+    this.editing.set('');
+    const name = value.trim();
+    if (name && name !== column.name) this.changeColumns(this.api.renameColumn(column.id, name));
+  }
+
+  shift(column: Column, step: number) {
+    const ids = this.working().map((c) => c.id);
+    const from = ids.indexOf(column.id);
+    const to = from + step;
+    if (to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    this.changeColumns(this.api.reorderColumns(ids));
+  }
+
+  askRemove(column: Column) {
+    // Đếm cả việc con và việc đang bị bộ lọc ẩn.
+    if (this.columns().find((c) => c.id === column.id)?.tasks.length) {
+      this.moveTo = this.working().find((c) => c.id !== column.id)?.id ?? '';
+      this.deleting.set(column.id);
+    } else if (confirm(`Xóa cột "${column.name}"?`)) {
+      this.changeColumns(this.api.removeColumn(column.id, ''));
+    }
+  }
+
+  confirmRemove(column: Column) {
+    this.deleting.set('');
+    this.changeColumns(this.api.removeColumn(column.id, this.moveTo));
+  }
+
+  private changeColumns(request: Observable<unknown>) {
+    this.message.set('');
+    request.subscribe({
+      next: () => this.load(),
+      error: (e) => {
+        this.message.set(e.error?.message ?? 'Không cập nhật được cột.');
+        this.load();
+      },
+    });
   }
 
   add(column: Column, input: HTMLInputElement) {

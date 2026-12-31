@@ -4,6 +4,7 @@ section { flex: 1; min-width: 14rem; background: #e2e8f0; border-radius: 10px; p
 h2 { font-size: 1rem; margin: 0 0 .6rem; }
 .list { display: grid; gap: .5rem; min-height: 3rem; margin-bottom: .5rem; align-content: start; }
 section input { width: 100%; box-sizing: border-box; }
+.tools { display: flex; gap: .25rem; margin-bottom: .5rem; }
 .active { background: #2563eb; color: #fff; }
 .cdk-drag-placeholder { opacity: .3; }
 .cdk-drag-preview { box-shadow: 0 8px 20px #0004; }

@@ -305,6 +305,134 @@ public class TaskService(AppDbContext db, IHubContext<BoardHub> hub, ILogger<Tas
         return ServiceResult<bool>.Ok(true);
     }
 
+    // ----- Quản lý cột (UC-15): chỉ Manager của dự án -----
+
+    private const int MaxColumns = 10;
+
+    public Task<ServiceResult<bool>> AddColumnAsync(
+        Guid userId, Guid organizationId, Guid projectId, ColumnNameRequest request, CancellationToken ct) =>
+        ChangeColumnsAsync(userId, organizationId, projectId, columns =>
+        {
+            var name = request.Name?.Trim() ?? string.Empty;
+            if (name.Length is 0 or > 100) return Task.FromResult<string?>("Tên cột phải từ 1 đến 100 ký tự.");
+            if (columns.Count >= MaxColumns) return Task.FromResult<string?>($"Tối đa {MaxColumns} cột.");
+
+            var column = new BoardColumn { OrganizationId = organizationId, ProjectId = projectId, Name = name };
+            var done = columns.FindIndex(x => x.IsDone);
+            columns.Insert(done < 0 ? columns.Count : done, column);
+            db.BoardColumns.Add(column);
+            return Task.FromResult<string?>(null);
+        }, ct);
+
+    public Task<ServiceResult<bool>> RenameColumnAsync(
+        Guid userId, Guid organizationId, Guid projectId, Guid columnId, ColumnNameRequest request,
+        CancellationToken ct) =>
+        ChangeColumnsAsync(userId, organizationId, projectId, columns =>
+        {
+            var name = request.Name?.Trim() ?? string.Empty;
+            var column = columns.FirstOrDefault(x => x.Id == columnId);
+            if (column is null) return Task.FromResult<string?>("Không tìm thấy cột.");
+            if (name.Length is 0 or > 100) return Task.FromResult<string?>("Tên cột phải từ 1 đến 100 ký tự.");
+
+            column.Name = name;
+            return Task.FromResult<string?>(null);
+        }, ct);
+
+    /// <summary>columnIds gồm đúng các cột chưa hoàn thành, theo thứ tự mới.</summary>
+    public Task<ServiceResult<bool>> ReorderColumnsAsync(
+        Guid userId, Guid organizationId, Guid projectId, ReorderColumnsRequest request, CancellationToken ct) =>
+        ChangeColumnsAsync(userId, organizationId, projectId, columns =>
+        {
+            var ids = request.ColumnIds ?? [];
+            var working = columns.Where(x => !x.IsDone).ToList();
+            if (ids.Distinct().Count() != working.Count || ids.Count != working.Count
+                || working.Any(x => !ids.Contains(x.Id)))
+            {
+                return Task.FromResult<string?>("Danh sách cột đã thay đổi, hãy tải lại.");
+            }
+
+            var done = columns.Where(x => x.IsDone).ToList();
+            columns.Clear();
+            columns.AddRange(ids.Select(id => working.First(x => x.Id == id)));
+            columns.AddRange(done);
+            return Task.FromResult<string?>(null);
+        }, ct);
+
+    /// <summary>Cột còn việc thì phải chọn cột đích (không được là cột Hoàn thành, để không bỏ qua bước duyệt).</summary>
+    public Task<ServiceResult<bool>> DeleteColumnAsync(
+        Guid userId, Guid organizationId, Guid projectId, Guid columnId, Guid? moveTo, CancellationToken ct) =>
+        ChangeColumnsAsync(userId, organizationId, projectId, async columns =>
+        {
+            var column = columns.FirstOrDefault(x => x.Id == columnId);
+            if (column is null) return "Không tìm thấy cột.";
+            if (column.IsDone) return "Không xóa được cột Hoàn thành.";
+            if (columns.Count(x => !x.IsDone) <= 1) return "Phải còn ít nhất một cột chưa hoàn thành.";
+
+            var tasks = await db.Tasks
+                .Where(x => x.OrganizationId == organizationId && x.ColumnId == columnId)
+                .OrderBy(x => x.Position)
+                .ToListAsync(ct);
+            if (tasks.Count > 0)
+            {
+                var target = columns.FirstOrDefault(x => x.Id == moveTo && x.Id != columnId && !x.IsDone);
+                if (target is null) return "Hãy chọn cột để chuyển công việc sang.";
+
+                var last = await db.Tasks
+                    .Where(x => x.OrganizationId == organizationId && x.ColumnId == target.Id)
+                    .MaxAsync(x => (decimal?)x.Position, ct) ?? 0;
+                foreach (var task in tasks)
+                {
+                    task.ColumnId = target.Id;
+                    task.Position = ++last;
+                    task.Version++;
+                }
+
+                // Chuyển việc đi trước rồi mới xóa cột (khóa ngoại).
+                await db.SaveChangesAsync(ct);
+            }
+
+            columns.Remove(column);
+            db.BoardColumns.Remove(column);
+            return null;
+        }, ct);
+
+    private async Task<ServiceResult<bool>> ChangeColumnsAsync(
+        Guid userId, Guid organizationId, Guid projectId, Func<List<BoardColumn>, Task<string?>> change,
+        CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProjectAsync(organizationId, projectId, ct);
+
+        if (await GetAccessAsync(userId, organizationId, projectId, ct) is null)
+        {
+            return Fail<bool>(ServiceError.NotFound, ProjectNotFound);
+        }
+
+        if (!await db.ProjectMembers.AnyAsync(x => x.OrganizationId == organizationId && x.ProjectId == projectId
+                && x.UserId == userId && x.Role == ProjectRole.Manager, ct))
+        {
+            return Fail<bool>(ServiceError.Forbidden, "Chỉ Manager của dự án được quản lý cột.");
+        }
+
+        var columns = await db.BoardColumns
+            .Where(x => x.OrganizationId == organizationId && x.ProjectId == projectId)
+            .OrderBy(x => x.Position)
+            .ToListAsync(ct);
+        if (await change(columns) is { } error)
+        {
+            return Fail<bool>(ServiceError.Validation, error);
+        }
+
+        for (var i = 0; i < columns.Count; i++) columns[i].Position = i;
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        // Bảng nghe sự kiện này và tải lại.
+        await NotifyAsync(projectId, "task.moved", Guid.Empty);
+
+        return ServiceResult<bool>.Ok(true);
+    }
+
     // ----- Nộp và duyệt -----
 
     public async Task<ServiceResult<TaskResponse>> SubmitAsync(

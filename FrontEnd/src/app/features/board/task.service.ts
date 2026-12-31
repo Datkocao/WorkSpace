@@ -15,6 +15,11 @@ export class TaskService {
     const task = (id: string) => `${url}/tasks/${id}`;
     return {
       board: () => http.get<Column[]>(`${url}/board`),
+      addColumn: (name: string) => http.post(`${url}/columns`, { name }),
+      renameColumn: (id: string, name: string) => http.put(`${url}/columns/${id}`, { name }),
+      reorderColumns: (columnIds: string[]) => http.put(`${url}/columns/order`, { columnIds }),
+      removeColumn: (id: string, moveTo: string) =>
+        http.delete(`${url}/columns/${id}${moveTo ? `?moveTo=${moveTo}` : ''}`),
       create: (columnId: string, title: string, parentTaskId: string | null = null) =>
         http.post<Task>(`${url}/tasks`, { columnId, title, parentTaskId }),
       update: (t: Task) => http.put<Task>(task(t.id), t),

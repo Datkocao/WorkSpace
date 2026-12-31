@@ -55,6 +55,29 @@ public class TasksController(TaskService tasks) : ApiControllerBase
         Guid organizationId, Guid projectId, Guid taskId, ReviewTaskRequest request, CancellationToken ct) =>
         ToActionResult(await tasks.ReviewAsync(User.GetUserId(), organizationId, projectId, taskId, request, false, ct));
 
+    [HttpPost("columns")]
+    public async Task<IActionResult> AddColumn(
+        Guid organizationId, Guid projectId, ColumnNameRequest request, CancellationToken ct) =>
+        NoContentOrError(await tasks.AddColumnAsync(User.GetUserId(), organizationId, projectId, request, ct));
+
+    [HttpPut("columns/{columnId:guid}")]
+    public async Task<IActionResult> RenameColumn(
+        Guid organizationId, Guid projectId, Guid columnId, ColumnNameRequest request, CancellationToken ct) =>
+        NoContentOrError(await tasks.RenameColumnAsync(User.GetUserId(), organizationId, projectId, columnId, request, ct));
+
+    [HttpPut("columns/order")]
+    public async Task<IActionResult> ReorderColumns(
+        Guid organizationId, Guid projectId, ReorderColumnsRequest request, CancellationToken ct) =>
+        NoContentOrError(await tasks.ReorderColumnsAsync(User.GetUserId(), organizationId, projectId, request, ct));
+
+    [HttpDelete("columns/{columnId:guid}")]
+    public async Task<IActionResult> DeleteColumn(
+        Guid organizationId, Guid projectId, Guid columnId, [FromQuery] Guid? moveTo, CancellationToken ct) =>
+        NoContentOrError(await tasks.DeleteColumnAsync(User.GetUserId(), organizationId, projectId, columnId, moveTo, ct));
+
+    private IActionResult NoContentOrError(ServiceResult<bool> result) =>
+        result.Error is null ? NoContent() : ToActionResult(result);
+
     [HttpDelete("tasks/{taskId:guid}")]
     public async Task<IActionResult> Delete(Guid organizationId, Guid projectId, Guid taskId, CancellationToken ct)
     {

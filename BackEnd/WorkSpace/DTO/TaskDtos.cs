@@ -24,6 +24,10 @@ public record UpdateTaskRequest(
     string Title, string? Description, Guid? AssigneeUserId, TaskPriority? Priority, DateOnly? DueDate, int Version);
 
 /// <summary>AfterTaskId bỏ trống thì đưa lên đầu cột.</summary>
+public record ColumnNameRequest(string Name);
+
+public record ReorderColumnsRequest(List<Guid> ColumnIds);
+
 public record MoveTaskRequest(Guid ColumnId, Guid? AfterTaskId, int Version);
 
 public record CommentRequest(string Body);
