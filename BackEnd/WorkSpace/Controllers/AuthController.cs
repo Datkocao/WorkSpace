@@ -23,6 +23,14 @@ public class AuthController(AuthService auth, PasswordResetService passwordReset
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct) =>
         SignIn(await auth.LoginAsync(request, ct));
 
+    [HttpGet("google")]
+    public IActionResult GoogleConfig() => Ok(new { clientId = auth.GoogleClientId });
+
+    [EnableRateLimiting(AuthRateLimit)]
+    [HttpPost("google")]
+    public async Task<IActionResult> Google(GoogleLoginRequest request, CancellationToken ct) =>
+        SignIn(await auth.GoogleLoginAsync(request, ct));
+
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(CancellationToken ct) =>
         SignIn(await auth.RefreshAsync(ReadRefreshCookie(), ct));

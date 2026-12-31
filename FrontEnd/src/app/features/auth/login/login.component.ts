@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { renderGoogleButton } from './google-button';
 
 @Component({
   selector: 'app-login',
@@ -25,6 +26,25 @@ export class LoginComponent {
   fullName = '';
   readonly loading = signal(false);
   readonly error = signal('');
+
+  private googleBox = viewChild.required<ElementRef<HTMLElement>>('google');
+
+  constructor() {
+    afterNextRender(() =>
+      this.auth.googleClientId().subscribe(({ clientId }) => {
+        if (clientId) renderGoogleButton(this.googleBox().nativeElement, clientId, (c) => this.google(c));
+      }),
+    );
+  }
+
+  private google(credential: string) {
+    this.error.set('');
+    this.auth.googleLogin(credential).subscribe({
+      next: () => this.router.navigateByUrl(this.returnUrl),
+      error: (e: HttpErrorResponse) =>
+        this.error.set(e.error?.message ?? `Không đăng nhập được bằng Google (mã ${e.status}).`),
+    });
+  }
 
   submit() {
     if (this.form.invalid || this.loading()) return;

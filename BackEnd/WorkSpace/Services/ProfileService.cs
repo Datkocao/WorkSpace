@@ -36,7 +36,8 @@ public class ProfileService(AppDbContext db, IAuditService audit)
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<UserResponse>.Ok(
-            new UserResponse(user.Id, user.Email, user.FullName, user.UiLanguage, user.SpokenLanguage));
+            new UserResponse(user.Id, user.Email, user.FullName, user.UiLanguage, user.SpokenLanguage,
+                user.AvatarUrl, user.PasswordHash is not null));
     }
 
     /// <summary>Đổi mật khẩu xong thì thu hồi mọi refresh token.</summary>

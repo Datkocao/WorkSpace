@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
+using Google.Apis.Auth;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using WorkSpace.Data;
@@ -8,7 +9,7 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class AuthService(AppDbContext db, TokenService tokens)
+public class AuthService(AppDbContext db, TokenService tokens, IConfiguration config, IAuditService audit)
 {
     private const int WorkFactor = 12;
 
@@ -93,6 +94,101 @@ public class AuthService(AppDbContext db, TokenService tokens)
         user.LastLoginAt = DateTime.UtcNow;
         var response = AddSession(user);
         await db.SaveChangesAsync(ct);
+
+        return ServiceResult<AuthResponse>.Ok(response);
+    }
+
+    public string? GoogleClientId => config["Google:ClientId"];
+
+    public async Task<ServiceResult<AuthResponse>> GoogleLoginAsync(GoogleLoginRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(GoogleClientId))
+        {
+            return Fail(ServiceError.Validation, "Máy chủ chưa cấu hình đăng nhập Google.");
+        }
+
+        GoogleJsonWebSignature.Payload google;
+        try
+        {
+            google = await GoogleJsonWebSignature.ValidateAsync(
+                request.Credential ?? string.Empty,
+                new GoogleJsonWebSignature.ValidationSettings { Audience = [GoogleClientId] });
+        }
+        catch (InvalidJwtException)
+        {
+            return Fail(ServiceError.Unauthorized, "Không xác thực được tài khoản Google.");
+        }
+
+        var email = Normalize(google.Email);
+        if (!google.EmailVerified || email.Length is 0 or > 320)
+        {
+            return Fail(ServiceError.Unauthorized, "Email Google chưa được xác minh.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var link = await db.UserExternalLogins.FirstOrDefaultAsync(
+            x => x.Provider == ExternalLoginProvider.Google && x.ProviderSubject == google.Subject, ct);
+        var user = link is null
+            ? await db.Users.FirstOrDefaultAsync(x => x.Email == email, ct)
+            : await db.Users.FirstOrDefaultAsync(x => x.Id == link.UserId, ct);
+
+        if (user is { IsActive: false })
+        {
+            return Fail(ServiceError.Forbidden, "Tài khoản đã bị khóa.");
+        }
+
+        if (user is null)
+        {
+            var name = string.IsNullOrWhiteSpace(google.Name) ? email : google.Name.Trim();
+            user = new User { Email = email, FullName = name.Length > 200 ? name[..200] : name };
+            db.Users.Add(user);
+        }
+        else if (link is null)
+        {
+            // Chỉ tin email để liên kết khi Google quản lý hộp thư đó (Gmail hoặc Google Workspace).
+            if (!email.EndsWith("@gmail.com") && string.IsNullOrEmpty(google.HostedDomain))
+            {
+                return Fail(ServiceError.Conflict, "Email này đã đăng ký. Hãy đăng nhập bằng mật khẩu.");
+            }
+
+            // Đăng ký thường không xác minh email: bỏ mật khẩu và phiên cũ để người đăng ký trước không vào được.
+            var now = DateTime.UtcNow;
+            user.PasswordHash = null;
+            await db.RefreshTokens
+                .Where(x => x.UserId == user.Id && x.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.UpdatedAt, now), ct);
+            audit.Add(null, user.Id, "auth.google_linked", "user", user.Id);
+        }
+
+        if (link is null)
+        {
+            db.UserExternalLogins.Add(new UserExternalLogin
+            {
+                UserId = user.Id,
+                Provider = ExternalLoginProvider.Google,
+                ProviderSubject = google.Subject,
+            });
+        }
+
+        if (google.Picture is { Length: <= 1000 })
+        {
+            user.AvatarUrl = google.Picture;
+        }
+
+        user.LastLoginAt = DateTime.UtcNow;
+        var response = AddSession(user);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Fail(ServiceError.Conflict, "Vui lòng thử đăng nhập lại.");
+        }
+
+        await transaction.CommitAsync(ct);
 
         return ServiceResult<AuthResponse>.Ok(response);
     }
@@ -211,7 +307,8 @@ public class AuthService(AppDbContext db, TokenService tokens)
     }
 
     private static UserResponse ToUserResponse(User user) =>
-        new(user.Id, user.Email, user.FullName, user.UiLanguage, user.SpokenLanguage);
+        new(user.Id, user.Email, user.FullName, user.UiLanguage, user.SpokenLanguage,
+            user.AvatarUrl, user.PasswordHash is not null);
 
     private static string Normalize(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 

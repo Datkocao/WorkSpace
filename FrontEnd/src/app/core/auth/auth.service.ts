@@ -19,6 +19,24 @@ export class AuthService {
       .pipe(tap((res) => this.setSession(res)));
   }
 
+  googleClientId() {
+    return this.http.get<{ clientId: string | null }>('/api/v1/auth/google');
+  }
+
+  googleLogin(credential: string) {
+    return this.http
+      .post<AuthResponse>('/api/v1/auth/google', { credential })
+      .pipe(tap((res) => this.setSession(res)));
+  }
+
+  updateProfile(body: { fullName: string; uiLanguage: string; spokenLanguage: string }) {
+    return this.http.put<User>('/api/v1/profile', body).pipe(tap((user) => this.user.set(user)));
+  }
+
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.http.put('/api/v1/profile/password', { currentPassword, newPassword });
+  }
+
   register(email: string, password: string, fullName: string) {
     return this.http.post('/api/v1/auth/register', { email, password, fullName });
   }
@@ -47,7 +65,7 @@ export class AuthService {
     this.user.set(res.user);
   }
 
-  private clear() {
+  clear() {
     this.accessToken = null;
     this.user.set(null);
   }

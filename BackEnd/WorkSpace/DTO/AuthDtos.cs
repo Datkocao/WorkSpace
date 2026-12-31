@@ -8,7 +8,10 @@ public record LoginRequest(string Email, string Password);
 
 public record RefreshRequest(string RefreshToken);
 
-public record UserResponse(Guid Id, string Email, string FullName, string UiLanguage, string SpokenLanguage);
+public record UserResponse(Guid Id, string Email, string FullName, string UiLanguage, string SpokenLanguage,
+    string? AvatarUrl, bool HasPassword);
+
+public record GoogleLoginRequest(string Credential);
 
 public record AuthResponse(
     string AccessToken,

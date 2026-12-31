@@ -8,7 +8,12 @@ import { NotificationBellComponent } from './notification-bell.component';
   imports: [RouterLink, NotificationBellComponent],
   template: `<header class="row">
     <a routerLink="/"><strong>WorkSpace</strong></a>
-    <span>{{ auth.user()?.fullName }}</span>
+    <a routerLink="/profile">
+      @if (auth.user()?.avatarUrl; as avatar) {
+        <img [src]="avatar" width="24" height="24" alt="" referrerpolicy="no-referrer" />
+      }
+      {{ auth.user()?.fullName }}
+    </a>
     <app-notification-bell />
     <button (click)="logout()">Đăng xuất</button>
   </header>`,
