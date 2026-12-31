@@ -17,11 +17,11 @@ const ACTIONS: Partial<Record<string, string>> = {
   templateUrl: './task-detail.component.html',
   styles: `
     :host { position: fixed; top: 0; right: 0; bottom: 0; width: min(100%, 28rem); overflow-y: auto;
-      box-sizing: border-box; background: #fff; box-shadow: -8px 0 30px #0002; padding: 1rem; z-index: 5; }
+      box-sizing: border-box; background: var(--surface); box-shadow: -8px 0 30px #0002; padding: 1rem; z-index: 5; }
     label { display: grid; gap: .25rem; margin: .5rem 0; }
     textarea { font: inherit; }
     h3 { margin: 1.25rem 0 .5rem; font-size: 1rem; }
-    .item { background: #f1f5f9; }
+    .item { background: var(--subtle); }
   `,
 })
 export class TaskDetailComponent {

@@ -15,11 +15,11 @@ import { PRIORITIES, Task } from '../../../models/task.model';
     </small>
   `,
   styles: `
-    :host { display: grid; gap: .35rem; background: #fff; padding: .7rem; border-radius: 8px;
+    :host { display: grid; gap: .35rem; background: var(--surface); padding: .7rem; border-radius: 8px;
       box-shadow: 0 1px 3px #0002; cursor: pointer; }
     small { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .late { color: #b91c1c; font-weight: 600; }
-    .soon { background: #fef08a; }
+    .late { color: var(--danger); font-weight: 600; }
+    .soon { background: var(--warn-bg); }
   `,
 })
 export class TaskCardComponent {

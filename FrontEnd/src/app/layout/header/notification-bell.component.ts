@@ -19,7 +19,7 @@ const TEXT: Partial<Record<string, string>> = {
 @Component({
   selector: 'app-notification-bell',
   template: `
-    <button (click)="opened.set(!opened())">🔔 {{ unread() || '' }}</button>
+    <button (click)="opened.set(!opened())">Thông báo{{ unread() ? ' (' + unread() + ')' : '' }}</button>
     @if (opened()) {
       <div class="panel">
         @for (n of items(); track n.id) {
@@ -32,12 +32,14 @@ const TEXT: Partial<Record<string, string>> = {
   `,
   styles: `
     :host { position: relative; }
-    .panel { position: absolute; right: 0; top: 110%; width: 18rem; max-height: 22rem; overflow-y: auto;
-      background: #fff; color: #0f172a; box-shadow: 0 8px 30px #0003; border-radius: 8px; z-index: 10; }
+    :host > button { width: 100%; text-align: left; border: 0; }
+    .panel { position: absolute; left: 0; top: 110%; z-index: 30; width: 18rem; max-height: 22rem; overflow-y: auto;
+      background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 30px #0003; border-radius: 8px; }
     .panel button { display: block; width: 100%; text-align: left; background: none; color: inherit;
       border: 0; padding: .6rem; }
     .panel .unread { font-weight: 700; }
     p { padding: .6rem; }
+    @media (max-width: 768px) { .panel { position: fixed; inset: auto .5rem 4rem; width: auto; } }
   `,
 })
 export class NotificationBellComponent {
