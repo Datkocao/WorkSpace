@@ -15,8 +15,18 @@ public class AuthController(AuthService auth, PasswordResetService passwordReset
 
     [EnableRateLimiting(AuthRateLimit)]
     [HttpPost("register")]
-    public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct) =>
-        SignIn(await auth.RegisterAsync(request, ct), StatusCodes.Status201Created);
+    public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct)
+    {
+        var result = await auth.RequestRegisterAsync(request, ct);
+        return result.Error is null
+            ? Ok(new { message = "Mã OTP đã được gửi đến email của bạn." })
+            : ToActionResult(result);
+    }
+
+    [EnableRateLimiting(AuthRateLimit)]
+    [HttpPost("register/verify")]
+    public async Task<IActionResult> VerifyRegister(VerifyRegisterRequest request, CancellationToken ct) =>
+        SignIn(await auth.VerifyRegisterAsync(request, ct), StatusCodes.Status201Created);
 
     [EnableRateLimiting(AuthRateLimit)]
     [HttpPost("login")]

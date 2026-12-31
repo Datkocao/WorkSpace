@@ -55,6 +55,7 @@ public static class AuthServiceCollectionExtensions
         services.AddAuthorization();
 
         services.AddSingleton<TokenService>();
+        services.AddMemoryCache(); // mã OTP đăng ký đang chờ xác minh
         services.AddScoped<AuthService>();
 
         // Email và quên mật khẩu

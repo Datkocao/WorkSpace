@@ -2,7 +2,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { renderGoogleButton } from './google-button';
 
@@ -24,6 +23,8 @@ export class LoginComponent {
 
   readonly registering = signal(false);
   fullName = '';
+  readonly codeSent = signal('');
+  otp = '';
   readonly loading = signal(false);
   readonly error = signal('');
 
@@ -51,14 +52,38 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set('');
     const { email, password } = this.form.getRawValue();
+    const fail = (e: HttpErrorResponse) => {
+      this.loading.set(false);
+      this.error.set(
+        e.status === 429
+          ? 'Bạn thử quá nhiều lần. Hãy đợi một phút.'
+          : (e.error?.message ?? `Không kết nối được máy chủ (mã ${e.status}).`),
+      );
+    };
+    const enter = () => this.router.navigateByUrl(this.returnUrl);
 
-    const login = this.auth.login(email, password);
-    const request = this.registering()
-      ? this.auth.register(email, password, this.fullName.trim()).pipe(switchMap(() => login))
-      : login;
+    if (!this.registering()) {
+      this.auth.login(email, password).subscribe({ next: enter, error: fail });
+    } else if (this.codeSent() !== email) {
+      this.sendCode();
+    } else {
+      this.auth
+        .verifyRegister(email, password, this.fullName.trim(), this.otp.trim())
+        .subscribe({ next: enter, error: fail });
+    }
+  }
 
-    request.subscribe({
-      next: () => this.router.navigateByUrl(this.returnUrl),
+  /** Gửi (hoặc gửi lại) mã OTP đăng ký. */
+  sendCode() {
+    const { email, password } = this.form.getRawValue();
+    this.loading.set(true);
+    this.error.set('');
+    this.auth.register(email, password, this.fullName.trim()).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.otp = '';
+        this.codeSent.set(email);
+      },
       error: (e: HttpErrorResponse) => {
         this.loading.set(false);
         this.error.set(

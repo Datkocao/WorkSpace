@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Text;
 using Google.Apis.Auth;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using WorkSpace.Data;
 using WorkSpace.DTO;
@@ -9,8 +11,22 @@ using WorkSpace.Models;
 
 namespace WorkSpace.Services;
 
-public class AuthService(AppDbContext db, TokenService tokens, IConfiguration config, IAuditService audit)
+public class AuthService(AppDbContext db, TokenService tokens, IConfiguration config, IAuditService audit,
+    IMemoryCache cache, EmailQueue emails)
 {
+    private const int OtpMinutes = 10;
+    private const int MaxOtpAttempts = 5;
+    private const int ResendSeconds = 60;
+    private const string BadOtp = "Mã OTP không đúng hoặc đã hết hạn.";
+
+    // Chỉ giữ mã, không giữ mật khẩu: người xác minh được email mới là người đặt mật khẩu.
+    private sealed class PendingOtp
+    {
+        public required string Hash { get; init; }
+        public required DateTime SentAt { get; init; }
+        public int Attempts;
+    }
+
     private const int WorkFactor = 12;
 
     private const string WrongLogin = "Email hoặc mật khẩu không đúng.";
@@ -21,31 +37,56 @@ public class AuthService(AppDbContext db, TokenService tokens, IConfiguration co
     private static readonly Lazy<string> DummyHash =
         new(() => BCrypt.Net.BCrypt.HashPassword("mat-khau-gia", WorkFactor));
 
-    public async Task<ServiceResult<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct)
+    /// <summary>Bước 1: kiểm tra thông tin rồi gửi mã OTP. Chưa tạo tài khoản.</summary>
+    public async Task<ServiceResult<bool>> RequestRegisterAsync(RegisterRequest request, CancellationToken ct)
+    {
+        var email = Normalize(request.Email);
+        var error = ValidateRegistration(email, (request.FullName ?? string.Empty).Trim(), request.Password ?? string.Empty);
+        if (error is not null) return ServiceResult<bool>.Fail(ServiceError.Validation, error);
+
+        if (await db.Users.AnyAsync(x => x.Email == email, ct))
+        {
+            return ServiceResult<bool>.Fail(ServiceError.Conflict, "Tài khoản đã tồn tại.");
+        }
+
+        var key = $"register:{email}";
+        if (cache.TryGetValue(key, out PendingOtp? old) && old!.SentAt > DateTime.UtcNow.AddSeconds(-ResendSeconds))
+        {
+            return ServiceResult<bool>.Fail(ServiceError.Conflict, "Mã vừa được gửi. Hãy đợi 1 phút rồi thử lại.");
+        }
+
+        var otp = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        cache.Set(key, new PendingOtp { Hash = TokenService.Hash(otp), SentAt = DateTime.UtcNow },
+            TimeSpan.FromMinutes(OtpMinutes));
+        emails.Enqueue(new EmailMessage(
+            email,
+            "Mã xác minh đăng ký WorkSpace",
+            $"Mã OTP của bạn là: {otp}\nMã có hiệu lực trong {OtpMinutes} phút.\nNếu bạn không đăng ký, hãy bỏ qua email này."));
+
+        return ServiceResult<bool>.Ok(true);
+    }
+
+    /// <summary>Bước 2: đúng mã thì tạo tài khoản và đăng nhập luôn.</summary>
+    public async Task<ServiceResult<AuthResponse>> VerifyRegisterAsync(VerifyRegisterRequest request, CancellationToken ct)
     {
         var email = Normalize(request.Email);
         var fullName = (request.FullName ?? string.Empty).Trim();
         var password = request.Password ?? string.Empty;
 
-        if (email.Length > 320 || !new EmailAddressAttribute().IsValid(email))
-        {
-            return Fail(ServiceError.Validation, "Email không hợp lệ.");
-        }
-
-        if (fullName.Length is 0 or > 200)
-        {
-            return Fail(ServiceError.Validation, "Họ tên phải từ 1 đến 200 ký tự.");
-        }
-
-        // BCrypt chỉ xử lý tối đa 72 byte.
-        if (password.Length < 8 || Encoding.UTF8.GetByteCount(password) > 72)
-        {
-            return Fail(ServiceError.Validation, "Mật khẩu phải có ít nhất 8 ký tự và không quá 72 byte.");
-        }
+        var error = ValidateRegistration(email, fullName, password);
+        if (error is not null) return Fail(ServiceError.Validation, error);
 
         if (await db.Users.AnyAsync(x => x.Email == email, ct))
         {
-            return Fail(ServiceError.Conflict, "Email đã được đăng ký.");
+            return Fail(ServiceError.Conflict, "Tài khoản đã tồn tại.");
+        }
+
+        var key = $"register:{email}";
+        if (!cache.TryGetValue(key, out PendingOtp? pending)
+            || Interlocked.Increment(ref pending!.Attempts) > MaxOtpAttempts
+            || pending.Hash != TokenService.Hash((request.Otp ?? string.Empty).Trim()))
+        {
+            return Fail(ServiceError.Validation, BadOtp);
         }
 
         var user = new User
@@ -66,10 +107,22 @@ public class AuthService(AppDbContext db, TokenService tokens, IConfiguration co
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             // Hai yêu cầu đăng ký cùng email chạy đồng thời.
-            return Fail(ServiceError.Conflict, "Email đã được đăng ký.");
+            return Fail(ServiceError.Conflict, "Tài khoản đã tồn tại.");
         }
 
+        cache.Remove(key);
         return ServiceResult<AuthResponse>.Ok(response);
+    }
+
+    private static string? ValidateRegistration(string email, string fullName, string password)
+    {
+        if (email.Length > 320 || !new EmailAddressAttribute().IsValid(email)) return "Email không hợp lệ.";
+        if (fullName.Length is 0 or > 200) return "Họ tên phải từ 1 đến 200 ký tự.";
+
+        // BCrypt chỉ xử lý tối đa 72 byte.
+        return password.Length < 8 || Encoding.UTF8.GetByteCount(password) > 72
+            ? "Mật khẩu phải có ít nhất 8 ký tự và không quá 72 byte."
+            : null;
     }
 
     public async Task<ServiceResult<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken ct)

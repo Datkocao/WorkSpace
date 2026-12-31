@@ -7,13 +7,20 @@
   <label>Mật khẩu
     <input type="password" formControlName="password" autocomplete="current-password" />
   </label>
+  @if (registering() && codeSent()) {
+    <small role="status">Đã gửi mã OTP đến {{ codeSent() }}.</small>
+    <label>Mã OTP
+      <input [(ngModel)]="otp" [ngModelOptions]="{ standalone: true }" maxlength="6" autocomplete="one-time-code" />
+    </label>
+    <button type="button" [disabled]="loading()" (click)="sendCode()">Gửi lại mã</button>
+  }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
   }
   <button [disabled]="form.invalid || loading()">
-    {{ loading() ? 'Đang xử lý…' : registering() ? 'Đăng ký' : 'Đăng nhập' }}
+    {{ loading() ? 'Đang xử lý…' : registering() ? (codeSent() ? 'Xác minh' : 'Gửi mã') : 'Đăng nhập' }}
   </button>
-  <button type="button" (click)="registering.set(!registering())">
+  <button type="button" (click)="registering.set(!registering()); codeSent.set('')">
     {{ registering() ? 'Đã có tài khoản' : 'Tạo tài khoản mới' }}
   </button>
   <div #google></div>

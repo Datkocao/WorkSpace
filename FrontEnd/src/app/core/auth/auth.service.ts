@@ -37,8 +37,16 @@ export class AuthService {
     return this.http.put('/api/v1/profile/password', { currentPassword, newPassword });
   }
 
+  /** Bước 1: gửi mã OTP đến email. */
   register(email: string, password: string, fullName: string) {
-    return this.http.post('/api/v1/auth/register', { email, password, fullName });
+    return this.http.post<{ message: string }>('/api/v1/auth/register', { email, password, fullName });
+  }
+
+  /** Bước 2: đúng mã thì tài khoản được tạo và đăng nhập luôn. */
+  verifyRegister(email: string, password: string, fullName: string, otp: string) {
+    return this.http
+      .post<AuthResponse>('/api/v1/auth/register/verify', { email, password, fullName, otp })
+      .pipe(tap((res) => this.setSession(res)));
   }
 
   /** Mỗi lúc chỉ một lượt refresh: dùng lại token cũ sẽ thu hồi cả phiên. */

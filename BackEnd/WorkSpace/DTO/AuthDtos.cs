@@ -4,6 +4,8 @@ namespace WorkSpace.DTO;
 
 public record RegisterRequest(string Email, string Password, string FullName);
 
+public record VerifyRegisterRequest(string Email, string Password, string FullName, string Otp);
+
 public record LoginRequest(string Email, string Password);
 
 public record RefreshRequest(string RefreshToken);
